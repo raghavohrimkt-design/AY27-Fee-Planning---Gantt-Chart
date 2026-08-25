@@ -1,0 +1,757 @@
+
+<!DOCTYPE html>
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Resource Gantt — Approval Timeline</title>
+<style>
+  :root{
+    --ink:#16202E; --ink-2:#44536A; --ink-3:#7B8AA0;
+    --paper:#FFFFFF; --wash:#F4F6F9; --rule:#DCE2EA; --rule-2:#EDF0F5;
+    --weekend:#F1F4F8; --today:#E11D48;
+    --c0:#0F766E; --c1:#B45309; --c2:#4338CA; --c3:#BE123C; --c4:#15803D; --c5:#7E22CE;
+    --fallback:#64748B;
+    --mono:ui-monospace,"SF Mono",SFMono-Regular,"JetBrains Mono",Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    --label-w:296px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:var(--sans); color:var(--ink); background:var(--wash);
+    -webkit-font-smoothing:antialiased; font-size:14px; line-height:1.45;
+  }
+  .wrap{max-width:1500px;margin:0 auto;padding:22px 20px 60px}
+
+  /* ---------- masthead ---------- */
+  .mast{
+    background:var(--ink); color:#fff; border-radius:10px 10px 0 0;
+    padding:18px 22px 16px; display:flex; flex-wrap:wrap; gap:18px;
+    align-items:flex-end; justify-content:space-between;
+  }
+  .mast h1{
+    margin:0; font-size:19px; font-weight:700; letter-spacing:-.015em;
+  }
+  .mast .sub{
+    margin:3px 0 0; font-family:var(--mono); font-size:11px; letter-spacing:.08em;
+    text-transform:uppercase; color:#93A3B8;
+  }
+  .stats{display:flex; gap:22px; font-family:var(--mono)}
+  .stat b{display:block; font-size:18px; font-weight:600; letter-spacing:-.02em}
+  .stat span{font-size:10px; letter-spacing:.09em; text-transform:uppercase; color:#93A3B8}
+
+  /* ---------- toolbar ---------- */
+  .bar{
+    background:var(--paper); border:1px solid var(--rule); border-top:none;
+    padding:10px 14px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;
+  }
+  .seg{display:flex; border:1px solid var(--rule); border-radius:7px; overflow:hidden}
+  .seg button{
+    font-family:var(--mono); font-size:11px; letter-spacing:.06em; text-transform:uppercase;
+    padding:7px 12px; border:none; background:var(--paper); color:var(--ink-2); cursor:pointer;
+  }
+  .seg button+button{border-left:1px solid var(--rule)}
+  .seg button[aria-pressed="true"]{background:var(--ink); color:#fff}
+  .btn{
+    font-family:var(--mono); font-size:11px; letter-spacing:.06em; text-transform:uppercase;
+    padding:7px 12px; border:1px solid var(--rule); border-radius:7px;
+    background:var(--paper); color:var(--ink-2); cursor:pointer;
+  }
+  .btn:hover{border-color:var(--ink-3); color:var(--ink)}
+  .btn.primary{background:var(--ink); border-color:var(--ink); color:#fff}
+  .spacer{flex:1}
+  .chk{font-family:var(--mono); font-size:11px; letter-spacing:.05em; text-transform:uppercase;
+       color:var(--ink-2); display:flex; align-items:center; gap:6px; cursor:pointer}
+  .savechip{
+    font-family:var(--mono); font-size:10.5px; letter-spacing:.05em; text-transform:uppercase;
+    display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px;
+    border:1px solid var(--rule); background:var(--paper); color:var(--ink-3); white-space:nowrap;
+  }
+  .savechip .pip{width:7px; height:7px; border-radius:50%; background:var(--ink-3); flex:none}
+  .savechip.ok{color:#15803D; border-color:#BBE3C9} .savechip.ok .pip{background:#15803D}
+  .savechip.warn{color:#B45309; border-color:#F0D8B4} .savechip.warn .pip{background:#B45309}
+  .savechip.busy .pip{background:#4338CA}
+
+  /* ---------- legend ---------- */
+  .legend{
+    background:var(--paper); border:1px solid var(--rule); border-top:none;
+    padding:9px 14px; display:flex; flex-wrap:wrap; gap:16px; align-items:center;
+  }
+  .lg{display:flex; align-items:center; gap:7px; font-size:12px; color:var(--ink-2)}
+  .dot{width:22px; height:9px; border-radius:2px}
+  .lg .n{font-family:var(--mono); font-size:10px; color:var(--ink-3)}
+
+  /* ---------- chart ---------- */
+  .chart{
+    background:var(--paper); border:1px solid var(--rule); border-top:none;
+    overflow:auto; max-height:620px; position:relative;
+  }
+  .thead{
+    display:flex; position:sticky; top:0; z-index:6; background:var(--paper);
+    border-bottom:1px solid var(--rule);
+  }
+  .corner{
+    width:var(--label-w); min-width:var(--label-w); position:sticky; left:0; z-index:7;
+    background:var(--paper); border-right:1px solid var(--rule);
+    display:flex; align-items:flex-end; padding:0 12px 7px;
+    font-family:var(--mono); font-size:10px; letter-spacing:.09em;
+    text-transform:uppercase; color:var(--ink-3);
+  }
+  .tl{position:relative}
+  .months{height:22px; position:relative; border-bottom:1px solid var(--rule-2)}
+  .mo{
+    position:absolute; top:0; height:22px; padding-left:7px; display:flex; align-items:center;
+    font-family:var(--mono); font-size:10px; letter-spacing:.13em; text-transform:uppercase;
+    color:var(--ink); border-left:1px solid var(--rule); background:var(--paper);
+    white-space:nowrap; overflow:hidden;
+  }
+  .days{height:34px; position:relative}
+  .dy{
+    position:absolute; top:0; height:34px; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:1px;
+    font-family:var(--mono); font-size:10px; color:var(--ink-2); overflow:hidden;
+  }
+  .dy .wd{font-size:8px; color:var(--ink-3); letter-spacing:.04em}
+  .dy.we{background:var(--weekend)}
+  .dy.m1{border-left:1px solid var(--rule)}
+
+  .lane-head{
+    display:flex; align-items:stretch; background:var(--wash);
+    border-bottom:1px solid var(--rule); border-top:1px solid var(--rule);
+  }
+  .lane-head .lbl{
+    width:var(--label-w); min-width:var(--label-w); position:sticky; left:0; z-index:4;
+    background:var(--wash); border-right:1px solid var(--rule);
+    padding:8px 12px; display:flex; align-items:center; gap:9px;
+  }
+  .lane-head .cap{width:4px; align-self:stretch; border-radius:2px}
+  .lane-head .who{font-weight:700; font-size:13px; letter-spacing:-.01em}
+  .lane-head .role{font-family:var(--mono); font-size:10px; color:var(--ink-3);
+                   text-transform:uppercase; letter-spacing:.07em}
+  .lane-head .count{margin-left:auto; font-family:var(--mono); font-size:10px; color:var(--ink-3)}
+  .lane-head .track{position:relative; height:38px}
+  /* signature: the reach bar — each person's full window as a hairline */
+  .reach{
+    position:absolute; top:50%; transform:translateY(-50%); height:3px; border-radius:2px;
+    opacity:.42;
+  }
+  .reach::before,.reach::after{
+    content:""; position:absolute; top:-4px; width:2px; height:11px; background:inherit; opacity:1;
+  }
+  .reach::before{left:0} .reach::after{right:0}
+  .reach-n{
+    position:absolute; top:50%; transform:translateY(-50%);
+    font-family:var(--mono); font-size:9.5px; color:var(--ink-3); white-space:nowrap; padding-left:8px;
+  }
+
+  .row{display:flex; align-items:stretch; border-bottom:1px solid var(--rule-2)}
+  .row:hover .lbl{background:#FAFBFD}
+  .row .lbl{
+    width:var(--label-w); min-width:var(--label-w); position:sticky; left:0; z-index:3;
+    background:var(--paper); border-right:1px solid var(--rule);
+    padding:6px 12px 6px 26px; display:flex; align-items:center; gap:8px;
+  }
+  .row .task{font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .row .meta{margin-left:auto; font-family:var(--mono); font-size:10px; color:var(--ink-3); white-space:nowrap}
+  .row .track{position:relative; height:30px}
+  .grid-l{position:absolute; top:0; bottom:0; width:1px; background:var(--rule-2)}
+  .we-band{position:absolute; top:0; bottom:0; background:var(--weekend)}
+  .todayline{position:absolute; top:0; bottom:0; width:2px; background:var(--today); z-index:5; pointer-events:none}
+  .todayflag{
+    position:absolute; z-index:8; top:22px; transform:translateX(-50%);
+    width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent;
+    border-top:6px solid var(--today);
+  }
+  .bar-t{
+    position:absolute; top:5px; height:20px; border-radius:3px; cursor:default;
+    display:flex; align-items:center; padding:0 7px; overflow:hidden;
+    font-size:11px; color:#fff; white-space:nowrap; box-shadow:0 1px 0 rgba(0,0,0,.12);
+  }
+  .bar-t.hold{background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.28) 0 4px,transparent 4px 9px)}
+  .bar-t.done::after{content:"✓"; margin-left:auto; font-size:11px; opacity:.9; padding-left:6px}
+  .bar-t.todo{opacity:.9}
+  .bar-out{
+    position:absolute; top:8px; font-family:var(--mono); font-size:10px; color:var(--ink-2);
+    white-space:nowrap; padding-left:6px;
+  }
+  .empty{padding:46px 20px; text-align:center; color:var(--ink-3); font-size:13px}
+
+  /* ---------- editor ---------- */
+  .ed{background:var(--paper); border:1px solid var(--rule); border-top:none;
+      border-radius:0 0 10px 10px; padding:16px 14px 18px}
+  .ed h2{margin:0 0 3px; font-size:14px; letter-spacing:-.01em}
+  .ed p.hint{margin:0 0 13px; font-size:12px; color:var(--ink-3)}
+  .tbl-scroll{overflow-x:auto}
+  table{border-collapse:collapse; width:100%; min-width:820px}
+  th{
+    font-family:var(--mono); font-size:9.5px; letter-spacing:.1em; text-transform:uppercase;
+    color:var(--ink-3); text-align:left; font-weight:500;
+    padding:0 8px 7px; border-bottom:1px solid var(--rule);
+  }
+  td{padding:3px 4px; border-bottom:1px solid var(--rule-2)}
+  td input,td select{
+    width:100%; border:1px solid transparent; border-radius:5px; padding:6px 7px;
+    font-family:inherit; font-size:12.5px; color:var(--ink); background:transparent;
+  }
+  td input[type=date]{font-family:var(--mono); font-size:11.5px}
+  td input:hover,td select:hover{border-color:var(--rule)}
+  td input:focus,td select:focus{outline:none; border-color:var(--ink); background:#fff}
+  td.d{font-family:var(--mono); font-size:11.5px; color:var(--ink-3); text-align:center; white-space:nowrap}
+  td.bad input[type=date]{border-color:var(--today); background:#FFF1F3}
+  .rowbtn{
+    border:none; background:transparent; color:var(--ink-3); cursor:pointer;
+    font-size:15px; line-height:1; padding:5px 7px; border-radius:5px;
+  }
+  .rowbtn:hover{background:var(--wash); color:var(--today)}
+  .rowbtn.dup:hover{color:var(--ink)}
+  .swatch{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:7px;vertical-align:middle}
+  .ed-foot{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:13px}
+  .note{font-size:11.5px; color:var(--ink-3); margin-top:12px; line-height:1.6}
+  .toast{
+    position:fixed; left:50%; bottom:26px; transform:translate(-50%,14px);
+    background:var(--ink); color:#fff; font-family:var(--mono); font-size:11px;
+    letter-spacing:.06em; text-transform:uppercase; padding:9px 15px; border-radius:7px;
+    opacity:0; pointer-events:none; transition:opacity .18s, transform .18s; z-index:50;
+  }
+  .toast.on{opacity:1; transform:translate(-50%,0)}
+
+  @media (max-width:760px){
+    :root{--label-w:190px}
+    .wrap{padding:12px 10px 40px}
+    .stats{gap:14px}
+    .mast{padding:14px 15px}
+    .row .lbl{padding-left:16px}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+  @media print{
+    body{background:#fff}
+    .bar,.ed,.toast{display:none!important}
+    .chart{max-height:none; overflow:visible; border-radius:0}
+    .wrap{max-width:none; padding:0}
+    @page{size:A3 landscape; margin:10mm}
+  }
+</style>
+
+</head><body><div class="wrap">
+  <header class="mast">
+    <div>
+      <h1>AY27 Fee Planning - Gantt Chart</h1>
+      <p class="sub" id="subline">Resource-wise Gantt · 19 Aug – 03 Oct · today 25 Aug</p>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="s-tasks">25</b><span>Tasks</span></div>
+      <div class="stat"><b id="s-res">5</b><span>Resources</span></div>
+      <div class="stat"><b id="s-span">46</b><span>Day window</span></div>
+    </div>
+  </header>
+
+  <div class="bar">
+    <div class="seg" role="group" aria-label="Timeline scale">
+      <button data-z="34" aria-pressed="true">Day</button>
+      <button data-z="14" aria-pressed="false">Week</button>
+      <button data-z="6" aria-pressed="false">Month</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="grp" checked=""> Group by resource</label>
+    <label class="chk"><input type="checkbox" id="wke" checked=""> Shade weekends</label>
+    <div class="spacer"></div>
+    <span class="savechip" id="savechip" title="Changes are stored in this browser automatically"><span class="pip"></span><span id="savetxt">Starting…</span></span>
+    <button class="btn" id="b-copy" title="Download a copy of this page with the current tasks baked in">Save a copy (HTML)</button>
+    <button class="btn" id="b-csv">Export CSV</button>
+    <button class="btn" id="b-json">Save JSON</button>
+    <button class="btn" id="b-load">Load JSON</button>
+    <button class="btn" id="b-print">Print</button>
+    <input type="file" id="file" accept=".json" hidden="">
+  </div>
+
+  <div class="legend" id="legend"></div>
+  <div class="chart" id="chart"></div>
+
+  <section class="ed">
+    <h2>Task list</h2>
+    <p class="hint">Edit any cell and the chart redraws instantly. Add rows for new tasks — new resource names get their own colour and swimlane automatically.</p>
+    <div class="tbl-scroll">
+      <table>
+        <thead><tr>
+          <th style="width:17%">Role / Skillset</th>
+          <th style="width:15%">Resource name</th>
+          <th style="width:26%">Task / Activity</th>
+          <th style="width:13%">Start date</th>
+          <th style="width:13%">End date</th>
+          <th style="width:6%;text-align:center">Days</th>
+          <th style="width:12%">Status</th>
+          <th style="width:60px"></th>
+        </tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="ed-foot">
+      <button class="btn primary" id="b-add">+ Add task</button>
+      <button class="btn" id="b-sort">Sort by resource, then date</button>
+      <button class="btn" id="b-reset">Revert to saved version</button>
+    </div>
+    <p class="note">
+      Days counts the start and end date inclusive, matching the source table.
+      A red end date means it falls before the start date — fix it and the bar reappears.
+      <b>Every edit auto-saves in this browser</b> — close the tab, reopen the file, your changes are still here.
+      To carry the plan to another machine or send it to someone, use <b>Save a copy (HTML)</b>: the download
+      has the tasks baked inside it.
+      Source: approval-timeline table supplied 20‑Aug‑2026.
+    </p>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+<script id="baked-data" type="application/json">{"v":2,"savedAt":1787645843495,"rows":[{"role":"Regional Director","resource":"RD Sir","task":"AY27 Feedback template Roll-out","start":"2026-08-21","end":"2026-08-21","status":"Completed"},{"role":"Regional Director","resource":"RD Sir","task":"MRP, MSP & Admission No. Feedback from RDs","start":"2026-08-21","end":"2026-08-31","status":"In progress"},{"role":"Regional Director","resource":"RD Sir","task":"Workshop- Discussion over Suggested Pricing","start":"2026-09-07","end":"2026-09-11","status":"Not started"},{"role":"CFO","resource":"Alka Ma'am","task":"MRP Discussion Post RD Sir input","start":"2026-09-01","end":"2026-09-03","status":"Not started"},{"role":"CFO","resource":"Alka Ma'am","task":"Alignment : Registration & Admission Kit","start":"2026-08-24","end":"2026-08-31","status":"Not started"},{"role":"CFO","resource":"Alka Ma'am","task":"Alignment : Installment Count","start":"2026-08-24","end":"2026-08-31","status":"Not started"},{"role":"CFO","resource":"Alka Ma'am","task":"Alignment : MRP vs Tuition Concession Application","start":"2026-08-24","end":"2026-08-31","status":"Not started"},{"role":"CFO","resource":"Alka Ma'am","task":"Alignment : Early Bird & Paymode concession","start":"2026-08-24","end":"2026-08-31","status":"Not started"},{"role":"CFO","resource":"Alka Ma'am","task":"Discussion with Alka Mam Post RDs Workshop","start":"2026-09-14","end":"2026-09-17","status":"Not started"},{"role":"MD & CEO","resource":"MD Sir","task":"Change in Installment Structure","start":"2026-09-16","end":"2026-09-22","status":"Not started"},{"role":"MD & CEO","resource":"MD Sir","task":"EBD & Paymode Concession","start":"2026-09-16","end":"2026-09-22","status":"Not started"},{"role":"MD & CEO","resource":"MD Sir","task":"AY27 Fee - Finalization","start":"2026-09-16","end":"2026-09-22","status":"Not started"},{"role":"Finance Dept.","resource":"Satish Tiwari","task":"Cash Flow Analysis","start":"2026-08-24","end":"2026-08-31","status":"Not started"},{"role":"Finance Dept.","resource":"Satish Tiwari","task":"Concession working","start":"2026-08-24","end":"2026-08-31","status":"Not started"},{"role":"Finance Dept.","resource":"Satish Tiwari","task":"Cluster wise Costing","start":"2026-08-24","end":"2026-08-31","status":"Not started"},{"role":"Finance Dept.","resource":"Satish Tiwari","task":"Security and Misc Charges","start":"2026-08-24","end":"2026-08-31","status":"Not started"},{"role":"Category Team","resource":"Category Team","task":"CRP Scholarship - ICE","start":"2026-08-24","end":"2026-09-02","status":"Not started"},{"role":"Category Team","resource":"Category Team","task":"Prospectus","start":"2026-08-31","end":"2026-09-11","status":"Not started"},{"role":"Category Team","resource":"Category Team","task":"One Pagers","start":"2026-08-31","end":"2026-09-11","status":"Not started"},{"role":"Category Team","resource":"Category Team","task":"Misc. & SD Finalization","start":"2026-09-01","end":"2026-09-05","status":"Not started"},{"role":"Category Team","resource":"Category Team","task":"Branchwise and Coursewise Fee break-up and upload","start":"2026-09-23","end":"2026-09-26","status":"Not started"},{"role":"Category Team","resource":"Category Team","task":"Course Publish on Website","start":"2026-09-28","end":"2026-10-01","status":"Not started"},{"role":"Category Team","resource":"Category Team","task":"Concession Setup - CRP, EBD & Paymode","start":"2026-09-23","end":"2026-09-26","status":"Not started"},{"role":"Category Team","resource":"Category Team","task":"Concession Setup - Discretionary","start":"2026-09-23","end":"2026-09-26","status":"Not started"},{"role":"Category Team","resource":"Category Team","task":"Circular release of AY27 with Course ids & Concession details","start":"2026-09-26","end":"2026-09-26","status":"Not started"}],"view":{"zoom":34,"grouped":true,"showWeekend":true}}</script>
+
+<script>
+(function(){
+  "use strict";
+
+  const SEED = [
+    ["Regional Director","RD Sir","Feedback","2026-08-22","2026-08-31","Not started"],
+    ["Regional Director","RD Sir","Workshop","2026-09-05","2026-09-08","Not started"],
+    ["CFO","Alka Ma'am","R- Revision","2026-08-24","2026-08-27","Not started"],
+    ["CFO","Alka Ma'am","6/4 Installment Structure","2026-08-24","2026-08-27","Not started"],
+    ["CFO","Alka Ma'am","EBD Concession","2026-08-24","2026-08-27","Not started"],
+    ["CFO","Alka Ma'am","Paymode Type","2026-08-24","2026-08-27","Not started"],
+    ["CFO","Alka Ma'am","Paymode concession","2026-08-24","2026-08-27","Not started"],
+    ["MD & CEO","MD Sir","R- Revision","2026-08-26","2026-08-28","Not started"],
+    ["MD & CEO","MD Sir","6/4 Installment Structure","2026-08-26","2026-08-28","Not started"],
+    ["MD & CEO","MD Sir","EBD Concession","2026-08-26","2026-08-28","Not started"],
+    ["MD & CEO","MD Sir","Paymode Type","2026-08-26","2026-08-28","Not started"],
+    ["MD & CEO","MD Sir","Paymode concession","2026-08-26","2026-08-28","Not started"],
+    ["MD & CEO","MD Sir","Fee Discussion","2026-08-26","2026-08-28","Not started"]
+  ];
+  const PAL = ["var(--c0)","var(--c1)","var(--c2)","var(--c3)","var(--c4)","var(--c5)"];
+  const HEX = ["#0F766E","#B45309","#4338CA","#BE123C","#15803D","#7E22CE"];
+  const STATUSES = ["Not started","In progress","Completed","On hold"];
+  const DAY = 86400000;
+  const KEY = "gantt:approval-timeline:v1";
+
+  let uid = 1;
+  const seedRows = () => SEED.map(r => ({
+    id: uid++, role:r[0], resource:r[1], task:r[2], start:r[3], end:r[4], status:r[5]
+  }));
+
+  let rows = seedRows();
+  let zoom = 34;
+  let grouped = true, showWeekend = true;
+
+  /* ---------- dates ---------- */
+  const parse = s => { if(!s) return null; const p=s.split("-");
+    const d=new Date(+p[0],+p[1]-1,+p[2]); return isNaN(d)?null:d; };
+  const iso = d => d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  const midnight = d => new Date(d.getFullYear(),d.getMonth(),d.getDate());
+  const diff = (a,b) => Math.round((midnight(b)-midnight(a))/DAY);
+  const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const WD  = ["S","M","T","W","T","F","S"];
+  const fmt = d => String(d.getDate()).padStart(2,"0")+" "+MON[d.getMonth()];
+  const dur = r => { const a=parse(r.start), b=parse(r.end);
+    return (a&&b&&diff(a,b)>=0) ? diff(a,b)+1 : null; };
+  const valid = r => dur(r)!==null;
+
+  /* ---------- resources ---------- */
+  function resourceOrder(){
+    const seen=[]; rows.forEach(r=>{ const n=(r.resource||"").trim()||"Unassigned";
+      if(!seen.includes(n)) seen.push(n); }); return seen;
+  }
+  const colorOf = n => { const i=resourceOrder().indexOf(n);
+    return i<0 ? "var(--fallback)" : (i<PAL.length ? PAL[i] : "var(--fallback)"); };
+  const hexOf = n => { const i=resourceOrder().indexOf(n);
+    return i<0||i>=HEX.length ? "#64748B" : HEX[i]; };
+
+  /* ---------- range ---------- */
+  function range(){
+    const ds=[]; rows.forEach(r=>{ if(valid(r)){ ds.push(parse(r.start)); ds.push(parse(r.end)); } });
+    if(!ds.length){ const t=midnight(new Date()); return {s:new Date(t-3*DAY), e:new Date(+t+24*DAY), n:28}; }
+    let lo=new Date(Math.min.apply(null,ds)), hi=new Date(Math.max.apply(null,ds));
+    lo=new Date(+lo-2*DAY); hi=new Date(+hi+2*DAY);
+    return {s:lo, e:hi, n:diff(lo,hi)+1};
+  }
+
+  /* ---------- chart ---------- */
+  function draw(){
+    const R=range(), W=R.n*zoom, host=document.getElementById("chart");
+    host.innerHTML="";
+
+    // stats
+    const res=resourceOrder();
+    document.getElementById("s-tasks").textContent=rows.length;
+    document.getElementById("s-res").textContent=res.length;
+    document.getElementById("s-span").textContent=R.n;
+    const anyValid=rows.filter(valid);
+    document.getElementById("subline").textContent = anyValid.length
+      ? "Resource-wise Gantt · "+fmt(R.s)+" – "+fmt(R.e)+" · today "+fmt(midnight(new Date()))
+      : "Resource-wise Gantt";
+
+    // legend
+    const lg=document.getElementById("legend"); lg.innerHTML="";
+    res.forEach(n=>{
+      const c=rows.filter(r=>((r.resource||"").trim()||"Unassigned")===n).length;
+      const el=document.createElement("div"); el.className="lg";
+      el.innerHTML='<span class="dot" style="background:'+colorOf(n)+'"></span>'+
+                   '<span>'+esc(n)+'</span><span class="n">'+c+(c===1?" task":" tasks")+'</span>';
+      lg.appendChild(el);
+    });
+
+    if(!rows.length){ host.innerHTML='<div class="empty">No tasks yet. Add one below to start the chart.</div>'; return; }
+
+    // header
+    const head=document.createElement("div"); head.className="thead";
+    head.innerHTML='<div class="corner">Resource / Task</div>';
+    const tl=document.createElement("div"); tl.className="tl"; tl.style.width=W+"px";
+    const mo=document.createElement("div"); mo.className="months"; mo.style.width=W+"px";
+    let i=0;
+    while(i<R.n){
+      const d=new Date(+R.s+i*DAY);
+      const last=new Date(d.getFullYear(),d.getMonth()+1,0);
+      const len=Math.min(diff(d,last)+1, R.n-i);
+      const b=document.createElement("div"); b.className="mo";
+      b.style.left=(i*zoom)+"px"; b.style.width=(len*zoom)+"px";
+      b.textContent = len*zoom>54 ? MON[d.getMonth()]+" "+String(d.getFullYear()).slice(2) : MON[d.getMonth()][0];
+      mo.appendChild(b); i+=len;
+    }
+    const dys=document.createElement("div"); dys.className="days"; dys.style.width=W+"px";
+    for(let k=0;k<R.n;k++){
+      const d=new Date(+R.s+k*DAY), w=d.getDay();
+      const c=document.createElement("div");
+      c.className="dy"+((showWeekend&&(w===0||w===6))?" we":"")+(d.getDate()===1?" m1":"");
+      c.style.left=(k*zoom)+"px"; c.style.width=zoom+"px";
+      if(zoom>=22) c.innerHTML='<span>'+d.getDate()+'</span><span class="wd">'+WD[w]+'</span>';
+      else if(zoom>=14) c.innerHTML='<span>'+d.getDate()+'</span>';
+      else if(w===1) c.style.borderLeft="1px solid var(--rule-2)";
+      dys.appendChild(c);
+    }
+    tl.appendChild(mo); tl.appendChild(dys); head.appendChild(tl); host.appendChild(head);
+
+    // today flag
+    const today=midnight(new Date()), tIdx=diff(R.s,today);
+    if(tIdx>=0 && tIdx<R.n){
+      const f=document.createElement("div"); f.className="todayflag";
+      f.style.left=(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--label-w'))+tIdx*zoom+zoom/2)+"px";
+      f.title="Today — "+fmt(today); head.appendChild(f);
+    }
+
+    const body=document.createElement("div");
+    const order = grouped ? resourceOrder() : [null];
+
+    order.forEach(name=>{
+      const set = grouped
+        ? rows.filter(r=>((r.resource||"").trim()||"Unassigned")===name)
+        : rows.slice();
+
+      if(grouped){
+        const valids=set.filter(valid);
+        const lh=document.createElement("div"); lh.className="lane-head";
+        const role=[...new Set(set.map(r=>r.role).filter(Boolean))].join(" · ");
+        const lb=document.createElement("div"); lb.className="lbl";
+        lb.innerHTML='<span class="cap" style="background:'+colorOf(name)+'"></span>'+
+          '<span><span class="who">'+esc(name)+'</span><br><span class="role">'+esc(role||"—")+'</span></span>'+
+          '<span class="count">'+set.length+'</span>';
+        const tk=document.createElement("div"); tk.className="track"; tk.style.width=W+"px";
+        paintBg(tk,R);
+        if(valids.length){
+          const lo=new Date(Math.min.apply(null,valids.map(r=>parse(r.start))));
+          const hi=new Date(Math.max.apply(null,valids.map(r=>parse(r.end))));
+          const x=diff(R.s,lo)*zoom, w=(diff(lo,hi)+1)*zoom;
+          const rb=document.createElement("div"); rb.className="reach";
+          rb.style.left=x+"px"; rb.style.width=w+"px"; rb.style.background=hexOf(name);
+          tk.appendChild(rb);
+          const n=document.createElement("div"); n.className="reach-n";
+          n.style.left=(x+w)+"px"; n.textContent=fmt(lo)+" → "+fmt(hi)+" · "+(diff(lo,hi)+1)+"d window";
+          tk.appendChild(n);
+        }
+        lh.appendChild(lb); lh.appendChild(tk); body.appendChild(lh);
+      }
+
+      set.forEach(r=>{
+        const row=document.createElement("div"); row.className="row";
+        const lb=document.createElement("div"); lb.className="lbl";
+        const d=dur(r);
+        lb.innerHTML=(grouped?"":'<span class="swatch" style="background:'+colorOf((r.resource||"").trim()||"Unassigned")+'"></span>')+
+          '<span class="task" title="'+esc(r.task||"")+'">'+esc(r.task||"Untitled task")+'</span>'+
+          '<span class="meta">'+(d?d+"d":"—")+'</span>';
+        const tk=document.createElement("div"); tk.className="track"; tk.style.width=W+"px";
+        paintBg(tk,R);
+        if(d){
+          const s=parse(r.start), x=diff(R.s,s)*zoom, w=Math.max(d*zoom-2,zoom-2);
+          const b=document.createElement("div");
+          const st=r.status||"Not started";
+          b.className="bar-t "+(st==="On hold"?"hold":st==="Completed"?"done":st==="Not started"?"todo":"");
+          b.style.left=(x+1)+"px"; b.style.width=w+"px";
+          b.style.background=colorOf((r.resource||"").trim()||"Unassigned");
+          b.title=(r.task||"")+" · "+(r.resource||"")+"\n"+fmt(s)+" → "+fmt(parse(r.end))+" ("+d+" days)\n"+st;
+          if(w>=64) b.textContent=r.task||"";
+          tk.appendChild(b);
+          if(w<64){
+            const o=document.createElement("div"); o.className="bar-out";
+            o.style.left=(x+w+2)+"px"; o.textContent=r.task||""; tk.appendChild(o);
+          }
+        }
+        row.appendChild(lb); row.appendChild(tk); body.appendChild(row);
+      });
+    });
+    host.appendChild(body);
+
+    function paintBg(tk,R){
+      for(let k=0;k<R.n;k++){
+        const d=new Date(+R.s+k*DAY), w=d.getDay();
+        if(showWeekend&&(w===0||w===6)){
+          const s=document.createElement("div"); s.className="we-band";
+          s.style.left=(k*zoom)+"px"; s.style.width=zoom+"px"; tk.appendChild(s);
+        }
+        if(d.getDate()===1&&k>0){
+          const g=document.createElement("div"); g.className="grid-l"; g.style.left=(k*zoom)+"px"; tk.appendChild(g);
+        }
+      }
+      const ti=diff(R.s,midnight(new Date()));
+      if(ti>=0&&ti<R.n){
+        const t=document.createElement("div"); t.className="todayline";
+        t.style.left=(ti*zoom+zoom/2)+"px"; tk.appendChild(t);
+      }
+    }
+  }
+
+  /* ---------- editor ---------- */
+  function renderTable(){
+    const tb=document.getElementById("tbody"); tb.innerHTML="";
+    rows.forEach((r,idx)=>{
+      const tr=document.createElement("tr");
+      const d=dur(r), bad=(r.start&&r.end&&d===null);
+      tr.innerHTML=
+        '<td><input data-f="role" value="'+esc(r.role||"")+'" placeholder="Role"></td>'+
+        '<td><input data-f="resource" value="'+esc(r.resource||"")+'" placeholder="Name"></td>'+
+        '<td><input data-f="task" value="'+esc(r.task||"")+'" placeholder="Task"></td>'+
+        '<td'+(bad?' class="bad"':'')+'><input type="date" data-f="start" value="'+(r.start||"")+'"></td>'+
+        '<td'+(bad?' class="bad"':'')+'><input type="date" data-f="end" value="'+(r.end||"")+'"></td>'+
+        '<td class="d">'+(d?d:"—")+'</td>'+
+        '<td><select data-f="status">'+STATUSES.map(s=>
+            '<option'+(s===(r.status||"Not started")?" selected":"")+'>'+s+'</option>').join("")+'</select></td>'+
+        '<td style="white-space:nowrap"><button class="rowbtn dup" data-act="dup" title="Duplicate row">⧉</button>'+
+        '<button class="rowbtn" data-act="del" title="Delete row">×</button></td>';
+      tr.querySelectorAll("[data-f]").forEach(el=>{
+        /* keystrokes: update the model + auto-save, but do NOT redraw (would steal focus) */
+        el.addEventListener("input",e=>{ rows[idx][e.target.dataset.f]=e.target.value; saveSoon(); });
+        /* blur / commit: full redraw of chart + table */
+        el.addEventListener("change",e=>{ rows[idx][e.target.dataset.f]=e.target.value; commit(); });
+      });
+      tr.querySelector('[data-act="dup"]').addEventListener("click",()=>{
+        rows.splice(idx+1,0,Object.assign({},r,{id:uid++})); commit(); });
+      tr.querySelector('[data-act="del"]').addEventListener("click",()=>{
+        rows.splice(idx,1); commit(); });
+      tb.appendChild(tr);
+    });
+  }
+  const esc = s => String(s==null?"":s).replace(/[&<>"']/g,m=>
+    ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+
+  function commit(){ draw(); renderTable(); saveSoon(); }
+
+  /* ================= PERSISTENCE =================
+     Three tiers, picked automatically at startup:
+       1. window.storage  — Claude artifact runtime
+       2. localStorage    — normal browser (https, http, and file:// on Chrome/Edge/Firefox)
+       3. memory          — nothing available; the chip warns and you use "Save a copy"
+     Everything below auto-saves. No button press needed.               */
+
+  const LS = (function(){
+    try{ const k="__probe"+Date.now(); localStorage.setItem(k,"1"); localStorage.removeItem(k); return localStorage; }
+    catch(e){ return null; }
+  })();
+  const MODE = (window.storage && window.storage.set) ? "app" : (LS ? "local" : "memory");
+  let memBlob = null;
+
+  const clean = r => ({role:r.role||"", resource:r.resource||"", task:r.task||"",
+                       start:r.start||"", end:r.end||"", status:r.status||"Not started"});
+  const viewNow = () => ({zoom:zoom, grouped:grouped, showWeekend:showWeekend});
+  const payload = () => JSON.stringify({v:2, savedAt:Date.now(), rows:rows.map(clean), view:viewNow()});
+
+  async function writeStore(txt){
+    if(MODE==="app")   return window.storage.set(KEY, txt);
+    if(MODE==="local") return LS.setItem(KEY, txt);
+    memBlob = txt;
+  }
+  async function readStore(){
+    try{
+      if(MODE==="app"){ const r=await window.storage.get(KEY); return r&&r.value ? r.value : null; }
+      if(MODE==="local") return LS.getItem(KEY);
+      return memBlob;
+    }catch(e){ return null; }
+  }
+
+  /* debounced auto-save */
+  let saveTimer=null, saving=false;
+  function saveSoon(){
+    chip("busy","Saving…");
+    clearTimeout(saveTimer);
+    saveTimer=setTimeout(save, 300);
+  }
+  async function save(){
+    if(saving) return; saving=true;
+    try{
+      await writeStore(payload());
+      const t=new Date();
+      chip(MODE==="memory"?"warn":"ok",
+           (MODE==="memory"?"Not saved · use Save a copy":"Saved "+String(t.getHours()).padStart(2,"0")+":"+String(t.getMinutes()).padStart(2,"0")));
+    }catch(e){
+      chip("warn","Save failed · use Save a copy");
+    }finally{ saving=false; }
+  }
+  /* last-gasp flush if the tab is closed mid-edit */
+  window.addEventListener("beforeunload",()=>{
+    try{ if(MODE==="local") LS.setItem(KEY, payload()); }catch(e){}
+  });
+
+  function chip(state,text){
+    const c=document.getElementById("savechip"), t=document.getElementById("savetxt");
+    if(!c||!t) return;
+    c.className="savechip"+(state?" "+state:""); t.textContent=text;
+  }
+
+  function readBaked(){
+    try{
+      const el=document.getElementById("baked-data");
+      if(!el) return null;
+      const p=JSON.parse(el.textContent||"null");
+      return (p && Array.isArray(p.rows) && p.rows.length) ? p : null;
+    }catch(e){ return null; }
+  }
+
+  function applyView(v){
+    if(!v) return;
+    if(typeof v.zoom==="number" && v.zoom>0){
+      zoom=v.zoom;
+      document.querySelectorAll(".seg button").forEach(b=>
+        b.setAttribute("aria-pressed", (+b.dataset.z===zoom)?"true":"false"));
+    }
+    if(typeof v.grouped==="boolean"){ grouped=v.grouped; document.getElementById("grp").checked=grouped; }
+    if(typeof v.showWeekend==="boolean"){ showWeekend=v.showWeekend; document.getElementById("wke").checked=showWeekend; }
+  }
+
+  async function restore(){
+    const baked = readBaked();
+    let stored = null;
+    try{
+      const raw = await readStore();
+      if(raw){
+        const p = JSON.parse(raw);
+        if(Array.isArray(p)) stored = {savedAt:1, rows:p, view:null};        // v1 format
+        else if(p && Array.isArray(p.rows) && p.rows.length) stored = p;      // v2 format
+      }
+    }catch(e){ stored=null; }
+
+    /* whichever snapshot is newer wins: a freshly received file copy or your own browser edits */
+    let src = null;
+    if(stored && baked) src = (stored.savedAt||0) >= (baked.savedAt||0) ? stored : baked;
+    else src = stored || baked;
+
+    let note = "";
+    if(src){
+      rows = src.rows.map(r=>Object.assign({id:uid++}, clean(r)));
+      applyView(src.view);
+      note = (src===stored) ? "Restored your last saved version" : "Loaded the tasks saved in this file";
+    }
+
+    draw(); renderTable();
+
+    if(MODE==="memory") chip("warn","Auto-save blocked · use Save a copy");
+    else if(src) chip("ok","Restored");
+    else chip("ok","Auto-save on");
+    if(note) toast(note);
+  }
+
+  /* ---------- toolbar ---------- */
+  function toast(msg){
+    const t=document.getElementById("toast"); t.textContent=msg; t.classList.add("on");
+    clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove("on"),1900);
+  }
+  document.querySelectorAll(".seg button").forEach(b=>b.addEventListener("click",()=>{
+    document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed","false"));
+    b.setAttribute("aria-pressed","true"); zoom=+b.dataset.z; draw(); saveSoon();
+  }));
+  document.getElementById("grp").addEventListener("change",e=>{grouped=e.target.checked; draw(); saveSoon();});
+  document.getElementById("wke").addEventListener("change",e=>{showWeekend=e.target.checked; draw(); saveSoon();});
+  document.getElementById("b-add").addEventListener("click",()=>{
+    const last=rows[rows.length-1]||{};
+    const t=iso(midnight(new Date()));
+    rows.push({id:uid++, role:last.role||"", resource:last.resource||"", task:"",
+               start:last.start||t, end:last.end||t, status:"Not started"});
+    commit();
+    const tb=document.getElementById("tbody");
+    const inp=tb.lastElementChild.querySelector('[data-f="task"]'); if(inp) inp.focus();
+  });
+  document.getElementById("b-sort").addEventListener("click",()=>{
+    const ord=resourceOrder();
+    rows.sort((a,b)=>{
+      const ra=ord.indexOf((a.resource||"").trim()||"Unassigned");
+      const rb=ord.indexOf((b.resource||"").trim()||"Unassigned");
+      if(ra!==rb) return ra-rb;
+      return String(a.start||"").localeCompare(String(b.start||""));
+    });
+    commit(); toast("Sorted by resource");
+  });
+  document.getElementById("b-reset").addEventListener("click",()=>{
+    const baked=readBaked();
+    const msg = baked
+      ? "Discard your edits and go back to the "+baked.rows.length+" tasks saved inside this file?"
+      : "Replace the current list with the original 13 tasks?";
+    if(!confirm(msg)) return;
+    rows = baked ? baked.rows.map(r=>Object.assign({id:uid++},clean(r))) : seedRows();
+    commit(); toast("Reverted");
+  });
+  function dl(name,text,type){
+    const b=new Blob([text],{type:type}); const u=URL.createObjectURL(b);
+    const a=document.createElement("a"); a.href=u; a.download=name; a.click();
+    setTimeout(()=>URL.revokeObjectURL(u),1500);
+  }
+  /* Save a copy: writes a fresh .html file with the current tasks embedded inside it,
+     so the file itself carries the data — safe to email, move or open on another machine. */
+  document.getElementById("b-copy").addEventListener("click",()=>{
+    try{
+      const clone=document.documentElement.cloneNode(true);
+      ["#chart","#legend","#tbody"].forEach(sel=>{ const n=clone.querySelector(sel); if(n) n.innerHTML=""; });
+      const tst=clone.querySelector("#toast"); if(tst){ tst.className="toast"; tst.textContent=""; }
+      const ch=clone.querySelector("#savechip"); if(ch){ ch.className="savechip"; }
+      const st=clone.querySelector("#savetxt"); if(st){ st.textContent="Starting…"; }
+      const fi=clone.querySelector("#file"); if(fi) fi.removeAttribute("value");
+      let slot=clone.querySelector("#baked-data");
+      if(!slot){
+        slot=document.createElement("script");
+        slot.id="baked-data"; slot.type="application/json";
+        clone.querySelector("body").appendChild(slot);
+      }
+      slot.textContent=JSON.stringify({v:2,savedAt:Date.now(),rows:rows.map(clean),view:viewNow()})
+                           .replace(/</g,"\\u003c");
+      const d=new Date(), stamp=iso(d)+"-"+String(d.getHours()).padStart(2,"0")+String(d.getMinutes()).padStart(2,"0");
+      dl("approval-timeline-"+stamp+".html","<!DOCTYPE html>\n"+clone.outerHTML,"text/html;charset=utf-8");
+      toast("Copy saved with "+rows.length+" tasks inside");
+    }catch(e){ toast("Couldn't build the copy — use Save JSON instead"); }
+  });
+  document.getElementById("b-csv").addEventListener("click",()=>{
+    const q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"';
+    const out=[["Role / Skillset","Resource Name","Task / Activity","Start Date","End Date","Days","Status"].map(q).join(",")]
+      .concat(rows.map(r=>[r.role,r.resource,r.task,r.start,r.end,dur(r)||"",r.status].map(q).join(",")));
+    dl("approval-timeline.csv",out.join("\r\n"),"text/csv;charset=utf-8");
+    toast("CSV exported");
+  });
+  document.getElementById("b-json").addEventListener("click",()=>{
+    dl("approval-timeline.json",JSON.stringify(rows,null,2),"application/json"); toast("JSON saved");
+  });
+  document.getElementById("b-load").addEventListener("click",()=>document.getElementById("file").click());
+  document.getElementById("file").addEventListener("change",e=>{
+    const f=e.target.files[0]; if(!f) return;
+    const fr=new FileReader();
+    fr.onload=()=>{ try{
+        const p=JSON.parse(fr.result);
+        if(!Array.isArray(p)) throw 0;
+        rows=p.map(r=>({id:uid++, role:r.role||"", resource:r.resource||"", task:r.task||"",
+                        start:r.start||"", end:r.end||"", status:r.status||"Not started"}));
+        commit(); toast("Loaded "+rows.length+" tasks");
+      }catch(err){ toast("That file isn't a saved task list"); }
+      e.target.value=""; };
+    fr.readAsText(f);
+  });
+  document.getElementById("b-print").addEventListener("click",()=>window.print());
+
+  restore();
+})();
+</script>
+</body></html>
